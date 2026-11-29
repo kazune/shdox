@@ -18,7 +18,7 @@ const usage = `Usage:
   shdox --version
   shdox check [--lang LANG] [--] FILE...
   shdox fmt [--lang LANG] [-d | -w] [--] FILE...
-  shdox generate [--lang LANG] [--] FILE...
+  shdox generate [--lang LANG] [--output-dir DIR] [--base-dir DIR] [--] FILE...
 `
 
 const devVersion = "0.3.0-dev"
@@ -28,11 +28,13 @@ const devVersion = "0.3.0-dev"
 var pseudoVersion = regexp.MustCompile(`^v[0-9]+\.(0\.0-|[0-9]+\.[0-9]+-([^+]+\.)?0\.)[0-9]{14}-[0-9a-zA-Z]+$`)
 
 type options struct {
-	command  string
-	language syntax.LangVariant
-	diff     bool
-	write    bool
-	files    []string
+	command   string
+	language  syntax.LangVariant
+	diff      bool
+	write     bool
+	outputDir string
+	baseDir   string
+	files     []string
 }
 
 func parseArgs(args []string) (options, error) {
@@ -78,6 +80,25 @@ func parseArgs(args []string) (options, error) {
 				default:
 					return opts, fmt.Errorf("unknown language %q", value)
 				}
+			case opts.command == "generate" && (option == "--output-dir" || option == "--base-dir"):
+				dir := &opts.outputDir
+				if option == "--base-dir" {
+					dir = &opts.baseDir
+				}
+				if *dir != "" {
+					return opts, fmt.Errorf("%s can only be specified once", option)
+				}
+				if !hasValue {
+					i++
+					if i == len(args) || strings.HasPrefix(args[i], "-") {
+						return opts, fmt.Errorf("%s requires a value", option)
+					}
+					value = args[i]
+				}
+				if value == "" {
+					return opts, fmt.Errorf("%s requires a non-empty value", option)
+				}
+				*dir = value
 			case opts.command == "fmt" && arg == "-d":
 				opts.diff = true
 			case opts.command == "fmt" && arg == "-w":
@@ -102,6 +123,10 @@ func parseArgs(args []string) (options, error) {
 		return opts, fmt.Errorf("-d and -w cannot be combined")
 	case opts.write && stdin:
 		return opts, fmt.Errorf("-w cannot be used with standard input")
+	case opts.baseDir != "" && opts.outputDir == "":
+		return opts, fmt.Errorf("--base-dir requires --output-dir")
+	case opts.outputDir != "" && stdin:
+		return opts, fmt.Errorf("--output-dir cannot be used with standard input")
 	}
 	return opts, nil
 }
@@ -126,10 +151,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	status := 0
+	var generation *fileGeneration
+	if opts.outputDir != "" {
+		generation, err = newFileGeneration(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "shdox: %v\n", err)
+			return 2
+		}
+	}
 	var results []analysis
 	for _, name := range opts.files {
 		var data []byte
-		if name == "-" {
+		if generation != nil {
+			data, err = generation.readInput(name)
+		} else if name == "-" {
 			data, err = io.ReadAll(stdin)
 		} else {
 			data, err = os.ReadFile(name)
@@ -158,6 +193,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if status != 0 {
 		return status
+	}
+	if generation != nil {
+		if err := generation.write(opts.files, results); err != nil {
+			fmt.Fprintf(stderr, "shdox: %v\n", err)
+			return 2
+		}
+		return 0
 	}
 
 	output := bufio.NewWriter(stdout)
