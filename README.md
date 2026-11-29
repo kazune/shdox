@@ -53,7 +53,7 @@ Usage:
   shdox --version
   shdox check [--lang LANG] [--] FILE...
   shdox fmt [--lang LANG] [-d | -w] [--] FILE...
-  shdox generate [--lang LANG] [--] FILE...
+  shdox generate [--lang LANG] [--output-dir DIR] [--base-dir DIR] [--] FILE...
 ```
 
 | コマンド | 動作 |
@@ -68,12 +68,20 @@ Usage:
 `check`、`fmt`、`generate` は、1つ以上のファイル引数を指定順に処理します。
 `--` 以降の引数はファイル名として扱います。
 引数 `-` を1回指定すると標準入力を使えます。
-`fmt -w` ではファイルを指定してください。
+`fmt -w` と `generate --output-dir` ではファイルを指定してください。
 `-d` と `-w` は併用できません。
 
 ```sh
 ./shdox check - < example.sh
 ./shdox generate example.sh > functions.md
+```
+
+`generate --output-dir` は、`--base-dir` を基準とした入力の階層を出力先に再現し、ドキュメントのある入力ごとにファイル名の末尾へ `.md` を付けて出力します。
+`--base-dir` の既定値はカレントディレクトリです。
+次の例では `docs/main.sh.md` と `docs/lib/utils.sh.md` を生成します。
+
+```sh
+./shdox generate --base-dir src --output-dir docs src/main.sh src/lib/utils.sh
 ```
 
 ## シェル方言
