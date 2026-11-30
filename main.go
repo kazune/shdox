@@ -21,7 +21,7 @@ const usage = `Usage:
   shdox generate [--lang LANG] [--output-dir DIR] [--base-dir DIR] [--] FILE...
 `
 
-const devVersion = "0.3.0-dev"
+const devVersion = "0.4.0-dev"
 
 // Go uses a bare timestamp after vX.0.0- without a base tag, and adds
 // a 0. identifier before the timestamp when a base tag exists.

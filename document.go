@@ -148,7 +148,8 @@ func analyze(name, source string, language syntax.LangVariant) (analysis, []diag
 			text := result.lines[line-1].text
 			if strings.Trim(text[:column-1], horizontal) == "" {
 				commentLines[line] = true
-				if strings.HasPrefix(text[column-1:], "##") {
+				comment := text[column-1:]
+				if strings.HasPrefix(comment, "##") && !strings.HasPrefix(comment, "###") {
 					comments[line] = column
 				}
 			}

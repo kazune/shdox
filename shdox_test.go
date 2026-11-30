@@ -170,7 +170,7 @@ func TestDocumentGrammar(t *testing.T) {
 		{"blank-only block", "##\n## \t", "summary"},
 		{"tag before summary after blank", "##\n## @stdout A", "summary"},
 		{"tag as summary", "## @stdout A", "summary"},
-		{"prefix", "### Summary", "whitespace"},
+		{"prefix", "##Summary", "whitespace"},
 		{"multiline summary", "## Summary\n## Continuation", ""},
 		{"optional tag separator", "## Summary\n## @stdout A", ""},
 		{"consecutive blanks", "## Summary\n##\n##\n## Details", ""},
@@ -357,6 +357,7 @@ func TestDetectionAndFormatting(t *testing.T) {
 		":\n## Orphan",
 		":\n## Summary\n\nf() { :; }\n",
 		":\n## Summary\n# ordinary\nf() { :; }\n",
+		":\n## Summary\n\t#### ordinary\n## Continuation\nf() { :; }\n",
 		": # inline\n\n## Orphan",
 	} {
 		if status, _, diagnostics := invoke(source, "check", "-"); status != 1 || !strings.Contains(diagnostics, "immediately precede") {
@@ -376,6 +377,14 @@ func TestCommentEndsAtClosingBackquote(t *testing.T) {
 	status, _, diagnostics := invoke(separated, "check", "-")
 	if status != 1 || !strings.HasPrefix(diagnostics, "-:2:1: documentation block must immediately precede") {
 		t.Errorf("check = %d, %q; want placement diagnostic for line 2", status, diagnostics)
+	}
+}
+
+func TestOrdinaryCommentsWithMultipleHashes(t *testing.T) {
+	const source = "###\n\t#### Heading  \n"
+	formatted, markdown := checkFormatInvariants(t, source, "-")
+	if formatted != source || markdown != "" {
+		t.Errorf("fmt = %q, generate = %q; want fmt output %q and empty Markdown", formatted, markdown, source)
 	}
 }
 
@@ -527,7 +536,7 @@ func TestErrorsAndPreflight(t *testing.T) {
 	dir := t.TempDir()
 	first, broken := filepath.Join(dir, "first.sh"), filepath.Join(dir, "broken.sh")
 	invalidDoc := filepath.Join(dir, "invalid-doc.sh")
-	invalidSource := "\t### Bad\n##\n## @unknown Err\nf() { :; }\n"
+	invalidSource := "\t##Bad\n##\n## @unknown Err\nf() { :; }\n"
 	writeTestFile(t, invalidDoc, invalidSource)
 	original := "##\tFirst\nf() { :; }\n"
 	writeValidTestFile(t, first, original)
@@ -953,7 +962,7 @@ func TestFileDocumentation(t *testing.T) {
 }
 
 func TestFileDocumentationPlacement(t *testing.T) {
-	for _, separator := range []string{"\n", "# ordinary comment\n"} {
+	for _, separator := range []string{"\n", "# ordinary comment\n", "### ordinary comment\n"} {
 		source := "## First\n" + separator + "## Second\n:\n"
 		status, out, diagnostics := invoke(source, "check", "-")
 		if status != 1 || out != "" || !strings.Contains(diagnostics, "-:3:1: file documentation must be a single contiguous block") {
