@@ -353,15 +353,20 @@ func TestDetectionAndFormatting(t *testing.T) {
 	if len(original.functions) != 2 || !reflect.DeepEqual(original.functions, formatted.functions) {
 		t.Fatalf("parsed structure changed: %#v → %#v", original.functions, formatted.functions)
 	}
-	for _, source := range []string{
-		":\n## Orphan",
-		":\n## Summary\n\nf() { :; }\n",
-		":\n## Summary\n# ordinary\nf() { :; }\n",
-		":\n## Summary\n\t#### ordinary\n## Continuation\nf() { :; }\n",
-		": # inline\n\n## Orphan",
+	for _, test := range []struct {
+		source    string
+		separated bool
+	}{
+		{":\n## Orphan", false},
+		{":\n## Summary\n\nf() { :; }\n", true},
+		{":\n## Summary\n# ordinary\nf() { :; }\n", true},
+		{":\n## Summary\n\t#### ordinary\n## Continuation\nf() { :; }\n", true},
+		{": # inline\n\n## Orphan", false},
 	} {
-		if status, _, diagnostics := invoke(source, "check", "-"); status != 1 || !strings.Contains(diagnostics, "immediately precede") {
-			t.Fatalf("check %q = %d, %q", source, status, diagnostics)
+		if status, _, diagnostics := invoke(test.source, "check", "-"); status != 1 ||
+			!strings.Contains(diagnostics, "immediately precede") ||
+			strings.Contains(diagnostics, "(separated at line 3)") != test.separated {
+			t.Fatalf("check %q = %d, %q", test.source, status, diagnostics)
 		}
 	}
 }
@@ -965,7 +970,7 @@ func TestFileDocumentationPlacement(t *testing.T) {
 	for _, separator := range []string{"\n", "# ordinary comment\n", "### ordinary comment\n"} {
 		source := "## First\n" + separator + "## Second\n:\n"
 		status, out, diagnostics := invoke(source, "check", "-")
-		if status != 1 || out != "" || !strings.Contains(diagnostics, "-:3:1: file documentation must be a single contiguous block") {
+		if status != 1 || out != "" || !strings.Contains(diagnostics, "-:3:1: file documentation must be a single contiguous block (separated at line 2)") {
 			t.Fatalf("split header with %q: %d, %q, %q", separator, status, out, diagnostics)
 		}
 	}
