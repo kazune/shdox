@@ -353,20 +353,16 @@ func TestDetectionAndFormatting(t *testing.T) {
 	if len(original.functions) != 2 || !reflect.DeepEqual(original.functions, formatted.functions) {
 		t.Fatalf("parsed structure changed: %#v → %#v", original.functions, formatted.functions)
 	}
-	for _, test := range []struct {
-		source    string
-		separated bool
-	}{
-		{":\n## Orphan", false},
-		{":\n## Summary\n\nf() { :; }\n", true},
-		{":\n## Summary\n# ordinary\nf() { :; }\n", true},
-		{":\n## Summary\n\t#### ordinary\n## Continuation\nf() { :; }\n", true},
-		{": # inline\n\n## Orphan", false},
+	for _, source := range []string{
+		":\n## Orphan",
+		":\n## Summary\n\nf() { :; }\n",
+		":\n## Summary\n# ordinary\nf() { :; }\n",
+		":\n## Summary\n\t#### ordinary\n## Continuation\nf() { :; }\n",
+		": # inline\n\n## Orphan",
 	} {
-		if status, _, diagnostics := invoke(test.source, "check", "-"); status != 1 ||
-			!strings.Contains(diagnostics, "immediately precede") ||
-			strings.Contains(diagnostics, "(separated at line 3)") != test.separated {
-			t.Fatalf("check %q = %d, %q", test.source, status, diagnostics)
+		if status, _, diagnostics := invoke(source, "check", "-"); status != 1 ||
+			!strings.Contains(diagnostics, "expected a named function declaration") {
+			t.Fatalf("check %q = %d, %q", source, status, diagnostics)
 		}
 	}
 }
@@ -380,7 +376,7 @@ func TestCommentEndsAtClosingBackquote(t *testing.T) {
 
 	const separated = "x=`\n## Orphan\n## ignored`\nf() { :; }\n"
 	status, _, diagnostics := invoke(separated, "check", "-")
-	if status != 1 || !strings.HasPrefix(diagnostics, "-:2:1: documentation block must immediately precede") {
+	if status != 1 || !strings.HasPrefix(diagnostics, "-:2:1: expected a named function declaration") {
 		t.Errorf("check = %d, %q; want placement diagnostic for line 2", status, diagnostics)
 	}
 }
@@ -801,7 +797,7 @@ func TestLanguageSpecificDeclarations(t *testing.T) {
 	} {
 		checkFormatInvariants(t, test.declaration, "-", "--lang", test.language)
 		status, _, diagnostics := invoke("## Misplaced\n"+test.declaration, "check", "--lang", test.language, "-")
-		if status != 1 || !strings.Contains(diagnostics, "immediately precede") {
+		if status != 1 || !strings.Contains(diagnostics, "expected a named function declaration") {
 			t.Fatalf("documented %s declaration = %d, %q", test.language, status, diagnostics)
 		}
 	}
@@ -879,7 +875,7 @@ func TestCheckStatusPrecedence(t *testing.T) {
 	const violation = ":\n## Orphan\n"
 	for _, command := range []string{"fmt", "generate"} {
 		status, out, diagnostics := invoke(violation, command, "-")
-		if status != 2 || out != "" || !strings.Contains(diagnostics, "immediately precede") {
+		if status != 2 || out != "" || !strings.Contains(diagnostics, "expected a named function declaration") {
 			t.Fatalf("%s = %d, %q, %q", command, status, out, diagnostics)
 		}
 	}
@@ -890,7 +886,7 @@ func TestCheckStatusPrecedence(t *testing.T) {
 		for _, files := range [][]string{{"-", file}, {file, "-"}} {
 			status, out, diagnostics := invoke(violation, append([]string{"check"}, files...)...)
 			if status != 2 || out != "" || !strings.Contains(diagnostics, file+":") ||
-				!strings.Contains(diagnostics, "immediately precede") {
+				!strings.Contains(diagnostics, "expected a named function declaration") {
 				t.Fatalf("check %v = %d, %q, %q", files, status, out, diagnostics)
 			}
 		}
@@ -970,7 +966,7 @@ func TestFileDocumentationPlacement(t *testing.T) {
 	for _, separator := range []string{"\n", "# ordinary comment\n", "### ordinary comment\n"} {
 		source := "## First\n" + separator + "## Second\n:\n"
 		status, out, diagnostics := invoke(source, "check", "-")
-		if status != 1 || out != "" || !strings.Contains(diagnostics, "-:3:1: file documentation must be a single contiguous block (separated at line 2)") {
+		if status != 1 || out != "" || !strings.Contains(diagnostics, "-:3:1: expected a named function declaration immediately after the documentation block") {
 			t.Fatalf("split header with %q: %d, %q, %q", separator, status, out, diagnostics)
 		}
 	}

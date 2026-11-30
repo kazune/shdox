@@ -196,7 +196,7 @@ func analyze(name, source string, language syntax.LangVariant) (analysis, []diag
 		strings.Trim(result.lines[headerEnd-1].text, horizontal) == "") {
 		headerEnd++
 	}
-	var fileBlockSeparator int
+	firstBlock := true
 	for line := 1; line <= len(result.lines); {
 		if comments[line] == 0 {
 			line++
@@ -207,31 +207,19 @@ func analyze(name, source string, language syntax.LangVariant) (analysis, []diag
 			line++
 		}
 		names, declaration := functions[line]
-		fileBlock := !declaration && start < headerEnd
-		switch {
-		case fileBlock && result.fileDoc != nil:
+		fileBlock := firstBlock && !declaration && start < headerEnd
+		firstBlock = false
+		if !fileBlock && len(names) == 0 {
 			diagnostics = append(diagnostics, diagnostic{
 				line: start, column: comments[start],
-				message:   fmt.Sprintf("file documentation must be a single contiguous block (separated at line %d)", fileBlockSeparator),
+				message:   "expected a named function declaration immediately after the documentation block",
 				violation: true,
-			})
-		case !fileBlock && len(names) == 0:
-			message := "documentation block must immediately precede a named function or be in the file header"
-			if line <= len(result.lines) && (commentLines[line] ||
-				strings.Trim(result.lines[line-1].text, horizontal) == "") {
-				message += fmt.Sprintf(" (separated at line %d)", line)
-			}
-			diagnostics = append(diagnostics, diagnostic{
-				line: start, column: comments[start], message: message, violation: true,
 			})
 		}
 		doc, issues := result.parseBlock(start, line, comments)
 		diagnostics = append(diagnostics, issues...)
-		if fileBlock && result.fileDoc == nil {
-			result.fileDoc = &doc
-		}
 		if fileBlock {
-			fileBlockSeparator = line
+			result.fileDoc = &doc
 		}
 		for _, name := range names {
 			functionDoc := doc
